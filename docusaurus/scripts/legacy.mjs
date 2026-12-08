@@ -1,10 +1,10 @@
 import {link, mkdir, writeFile} from 'node:fs/promises';
 import {dirname, join, posix} from 'node:path';
 import {allPages, catalog, directories, currentPath, legacyPath} from './catalog.mjs';
-import {builtSite} from './guide-paths.mjs';
+import {builtSite, previewOrigin} from './guide-paths.mjs';
 
 async function redirect(file, path) {
-  const destination = new URL(path, 'https://docs.ablecloud.io').pathname;
+  const destination = new URL(path, previewOrigin).pathname;
   await mkdir(dirname(file), {recursive: true});
   await writeFile(file, `<!doctype html>
 <html lang="ko">

@@ -2,8 +2,7 @@ import {constants} from 'node:fs';
 import {copyFile, link, mkdir, rm, stat} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import {launchBrowser} from './browser.mjs';
-import {allPages, catalog, currentPath, legacyPath} from './catalog.mjs';
-import {sections} from '../src/sections.mjs';
+import {allPages, currentPath, legacyPath} from './catalog.mjs';
 import {builtSite, guidePath, previewOrigin, project} from './guide-paths.mjs';
 
 const output = join(project, 'output', 'pdf');
@@ -18,8 +17,6 @@ const queue = allPages.filter(entry => (!requested || entry.path === requested)
 const browser = await launchBrowser();
 const failures = [];
 let written = 0;
-const firstPage = item => item.path ?? firstPage(item.items[0]);
-const originalSectionLinks = Object.fromEntries(sections.map(({path, title}) => [currentPath(path), firstPage(catalog.sections[title][0])]));
 
 async function exportGuide(page, route) {
   const published = join(builtSite, currentPath(route), 'index.pdf');
@@ -34,18 +31,15 @@ async function exportGuide(page, route) {
       return image.decode();
     }));
   });
-  await page.locator('article a').evaluateAll((links, directories) => {
+  await page.locator('article a').evaluateAll((links, preview) => {
     for (const link of links) {
       if (link.matches('.guide-image-link, .admin-inline-image')) {
         link.removeAttribute('href');
-      } else if (link.getAttribute('href')?.startsWith('/latest/')) {
-        const route = link.getAttribute('href');
-        link.href = `https://docs.ablecloud.io/4.0%20Diplo${directories[route] ?? route.slice('/latest'.length)}`;
-      } else if (link.getAttribute('href')?.startsWith('/downloads/')) {
-        link.href = `https://docs.ablecloud.io/4.0%20Diplo${link.getAttribute('href')}`;
+      } else if (link.getAttribute('href') && !link.getAttribute('href').startsWith('#') && link.origin === location.origin) {
+        link.href = new URL(link.pathname + link.search + link.hash, preview).href;
       }
     }
-  }, originalSectionLinks);
+  }, previewOrigin);
   await page.evaluate(() => document.fonts.ready);
   await page.pdf({
     path: published,

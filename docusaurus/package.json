@@ -16,7 +16,8 @@
     "prebuild": "node scripts/stage-assets.mjs",
     "capture:admin": "node scripts/capture-admin.mjs",
     "verify:admin": "node scripts/verify-site.mjs --admin",
-    "verify:site": "node scripts/verify-site.mjs"
+    "verify:site": "node scripts/verify-site.mjs",
+    "lab:check": "npm run build && bash scripts/check-lab.sh"
   },
   "dependencies": {
     "@docusaurus/core": "3.10.2",

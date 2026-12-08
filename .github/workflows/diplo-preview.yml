@@ -1,4 +1,4 @@
-name: Diplo documentation preview
+name: Diplo lab preview
 
 on:
   pull_request:
@@ -8,17 +8,72 @@ on:
       - 'docusaurus/**'
       - 'docs/**'
       - 'docker/nginx/**'
-      - 'scripts/deploy_docs_internal.py'
-      - 'tests/test_internal_deploy.py'
       - '.github/workflows/**'
 
 permissions:
   contents: read
 
 concurrency:
-  group: diplo-preview-${{ github.event.pull_request.number }}
+  group: diplo-lab-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
   validate:
-    uses: ./.github/workflows/docusaurus-build.yml
+    if: github.repository == 'mincheol-jeong/ablestack-docs'
+    name: Build and validate Diplo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: docusaurus
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: docusaurus/package-lock.json
+      - name: Install dependencies
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y poppler-utils
+      - name: Build and verify routes, anchors, links, Korean search and PDFs
+        env:
+          DOCS_RELEASE_COMMIT: ${{ github.sha }}
+        shell: bash
+        run: npm run lab:check | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Check PDF structure and Korean text
+        shell: bash
+        run: |
+          find build/latest -name index.pdf -print0 | while IFS= read -r -d '' pdf; do
+            pdfinfo "$pdf" | awk -v pdf="$pdf" '/^Pages:/ && $2 > 0 {ok = 1} END {if (!ok) {print pdf > "/dev/stderr"; exit 1}}'
+          done
+          sample=build/latest/admin-guide/mold/quick-guide-mold/index.pdf
+          pdftotext "$sample" "$RUNNER_TEMP/mold-quick-guide.txt"
+          grep -F '퀵 가이드' "$RUNNER_TEMP/mold-quick-guide.txt"
+      - name: Smoke-test the static site with Nginx
+        shell: bash
+        run: |
+          container=$(docker run -d -p 127.0.0.1:8080:80 \
+            --mount "type=bind,src=$PWD/build,dst=/usr/share/nginx/html,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/docker/nginx/default.conf,dst=/etc/nginx/conf.d/default.conf,readonly" \
+            nginx:1.30-alpine)
+          trap 'docker rm -f "$container" > /dev/null' EXIT
+          curl --silent --show-error --fail --retry 8 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/latest/ -o /dev/null
+          curl --silent --show-error --fail http://127.0.0.1:8080/4.0%20Diplo/ -o /dev/null
+          curl --silent --show-error --fail http://127.0.0.1:8080/pagefind/pagefind.js -o /dev/null
+          curl --silent --show-error --fail --range 0-4 http://127.0.0.1:8080/latest/index.pdf -o "$RUNNER_TEMP/pdf-header"
+          grep -Fx '%PDF-' "$RUNNER_TEMP/pdf-header"
+      - name: Package the verified site
+        run: tar --use-compress-program='gzip -1' -cf "$RUNNER_TEMP/docs-site.tar.gz" -C build .
+      - name: Upload the verified preview
+        uses: actions/upload-artifact@v7
+        with:
+          name: diplo-preview-site
+          path: ${{ runner.temp }}/docs-site.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1

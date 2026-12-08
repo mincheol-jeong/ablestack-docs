@@ -1,7 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {sections} from './src/sections.mjs';
-
-const production = process.env.DOCS_BUILD_TARGET === 'production';
+import {previewOrigin} from './scripts/guide-paths.mjs';
 const [current, ...archives] = JSON.parse(readFileSync(new URL('./static/versions.json', import.meta.url), 'utf8'));
 
 const docsOptions = {
@@ -13,21 +12,21 @@ const docsOptions = {
 
 export default {
   title: 'ABLESTACK Docs',
-  url: 'https://docs.ablecloud.io',
+  url: previewOrigin,
   baseUrl: '/',
   favicon: 'img/favicon.png',
   trailingSlash: true,
   onBrokenLinks: 'throw',
   onBrokenAnchors: 'throw',
   i18n: {defaultLocale: 'ko', locales: ['ko']},
-  noIndex: !production,
+  noIndex: true,
   staticDirectories: ['static', 'output/staged-admin-assets'],
   scripts: [{src: "/search-loader.js", defer: true}],
   presets: [
     ['classic', {
       docs: {...docsOptions, routeBasePath: 'latest'},
       blog: false,
-      sitemap: production ? {ignorePatterns: ['/']} : false,
+      sitemap: false,
       theme: {customCss: './src/css/custom.css'},
     }],
   ],
